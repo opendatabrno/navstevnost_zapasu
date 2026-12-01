@@ -19,6 +19,9 @@ o pohybu obyvatel z mobilní sítě (Intiq / O2) od ledna 2024.
 | Odhad a oficiální návštěva | srovnání odhadu s oficiální návštěvností |
 | Hokej a jiné akce | srovnání s koncerty a dalšími akcemi ve stejné hale |
 
+Každý graf jde stáhnout jako obrázek PNG (s nadpisem, legendou a zdrojem) nebo jako vektorový SVG.
+Tlačítkem Sdílet se pošle obrázek s odkazem přímo na daný graf.
+
 ## Data
 
 | Soubor | Obsah | Zdroj |
