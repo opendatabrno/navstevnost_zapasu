@@ -77,8 +77,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 #tip b{display:block}
 footer{margin-top:64px;border-top:1px solid var(--linka);padding:24px 0 44px;color:var(--text2);font-size:14px}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-@media print{.nav,.ovl{display:none}.karta{break-inside:avoid}}
-</style></head><body>
+.dole{display:flex;gap:10px 14px;align-items:flex-start;flex-wrap:wrap;margin-top:auto;padding-top:12px}.dole>details{flex:1;padding-top:0}
+.sdil{display:flex;gap:6px;flex:none}.ovl .sdil{margin-left:auto;align-self:center}
+.sdil button{font:500 13.5px Barlow,system-ui,sans-serif;color:var(--text2);background:var(--plocha);border:1px solid var(--linka);border-radius:6px;padding:4px 10px;cursor:pointer}
+.sdil button:hover{color:var(--text);border-color:var(--text2)}.sdil button:disabled{cursor:default}
+@media print{.nav,.ovl,.sdil{display:none}.karta{break-inside:avoid}}
+</style></head><body data-soubor="kometa" data-zdroj="Data: Intiq / O2, zpracování opendatabrno">
 <header class="uvod">
 <svg viewBox="0 0 1200 600" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
 <defs><linearGradient id="o" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ec5f4" stop-opacity="0"/><stop offset="1" stop-color="#9ec5f4" stop-opacity=".5"/></linearGradient>
@@ -108,4 +112,84 @@ tlacitka.forEach(b=>b.onclick=()=>{stav[b.dataset.k]=b.dataset.v;kresli()});kres
 const odkazy=[...document.querySelectorAll('.nav a')];
 const io=new IntersectionObserver(z=>z.forEach(x=>{if(x.isIntersecting)odkazy.forEach(a=>a.classList.toggle('zde',a.hash==='#'+x.target.id))}),{rootMargin:'-20% 0px -70% 0px'});
 document.querySelectorAll('.kap').forEach(k=>io.observe(k));
+// sdílení a stažení grafů (PNG s nadpisem, legendou a zdrojem; SVG; odkaz na kartu)
+(()=>{
+const OKRAJ=14,B=document.body,PREFIX=B.dataset.soubor||'graf',ZDROJ=B.dataset.zdroj||'';
+const VLAST=['fill','fill-opacity','stroke','stroke-width','stroke-opacity','stroke-dasharray','stroke-linecap','stroke-linejoin',
+ 'opacity','font-family','font-size','font-weight','font-variant-numeric','paint-order','text-anchor','dominant-baseline'];
+const slug=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
+let pisma;
+const nactiPisma=()=>pisma??=fetch(document.querySelector('link[href*="fonts.googleapis.com/css"]')?.href)
+ .then(r=>r.text()).then(css=>Promise.all(css.split('@font-face').slice(1).filter(b=>/U\+0000-00FF|U\+0100-02/.test(b)).map(async b=>{
+  const u=b.match(/url\(([^)]+)\)/)[1],blob=await (await fetch(u)).blob();
+  const d=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(blob)});
+  return '@font-face'+b.replace(u,d)}))).then(x=>x.join('')).catch(()=>'');
+const viditelne=k=>[...k.querySelectorAll('svg')].find(s=>s.getClientRects().length)||k.querySelector('svg');
+const obsah=k=>{const s=viditelne(k),p=s.closest('.panel');return{s,p:p||k}};
+function popisKarty(k){
+ const h=k.querySelector(':scope>h3');
+ if(h)return{nadpis:h.textContent,popis:k.querySelector(':scope>.popis')?.textContent||''};
+ const volby=[...k.querySelectorAll('.prep [aria-pressed=true]')].map((b,i)=>i?b.textContent.toLowerCase():b.textContent).join(', ');
+ const {p}=obsah(k);return{nadpis:document.querySelector('h1').textContent+(volby?' – '+volby:''),popis:p.querySelector('.popis')?.textContent||''};
+}
+async function svgKod(svg){
+ const k=svg.cloneNode(true),a=[svg,...svg.querySelectorAll('*')],b=[k,...k.querySelectorAll('*')];
+ a.forEach((el,i)=>{const s=getComputedStyle(el);if(s.display==='none'){b[i].remove();return}
+  b[i].setAttribute('style',VLAST.map(p=>p+':'+s.getPropertyValue(p)).join(';'));b[i].removeAttribute('class');b[i].removeAttribute('data-tip')});
+ const v=svg.viewBox.baseVal,o=OKRAJ;k.setAttribute('xmlns','http://www.w3.org/2000/svg');k.setAttribute('viewBox',[v.x-o,v.y-o,v.width+2*o,v.height+2*o].join(' '));k.setAttribute('width',v.width+2*o);k.setAttribute('height',v.height+2*o);
+ const css=await nactiPisma();if(css){const st=document.createElementNS('http://www.w3.org/2000/svg','style');st.textContent=css;k.prepend(st)}
+ return new XMLSerializer().serializeToString(k);
+}
+function zalom(c,text,max){const r=[];let l='';for(const w of text.split(/\s+/).filter(Boolean)){const z=l?l+' '+w:w;
+ if(l&&c.measureText(z).width>max){r.push(l);l=w}else l=z}if(l)r.push(l);return r}
+async function png(k){
+ const {s,p}=obsah(k),{nadpis,popis}=popisKarty(k),kod=await svgKod(s),v=s.viewBox.baseVal;
+ const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(kod);await img.decode();await document.fonts.ready;
+ const cs=getComputedStyle(B),barva=n=>cs.getPropertyValue(n).trim(),W=1100,P=44,S=2,sir=W-2*P;
+ const leg=[...(p.querySelector('.leg')?.children||[])].map(x=>({b:getComputedStyle(x.querySelector('i')).backgroundColor,t:x.textContent}));
+ const c=document.createElement('canvas').getContext('2d');
+ const ff=x=>getComputedStyle(x).fontFamily,pn=ff(document.querySelector('h3')||B),pt=ff(B);const F={n:'600 34px '+pn,p:'16px '+pt,l:'15px '+pt,z:'14px '+pt};
+ c.font=F.n;const rn=zalom(c,nadpis,sir);c.font=F.p;const rp=zalom(c,popis,sir);
+ c.font=F.l;const rl=[[]];let x=0;leg.forEach(o=>{const w=21+c.measureText(o.t).width+20;if(x+w>sir&&x){rl.push([]);x=0}rl.at(-1).push({...o,x});x+=w});
+ const vg=sir*(v.height+2*OKRAJ)/(v.width+2*OKRAJ),H=P+rn.length*38+(rp.length?8+rp.length*23:0)+(leg.length?14+rl.length*24:0)+18+vg+26+22+P-10;
+ const cv=c.canvas;cv.width=W*S;cv.height=Math.ceil(H*S);c.scale(S,S);
+ c.fillStyle=barva('--plocha');c.fillRect(0,0,W,H);c.textBaseline='top';let y=P;
+ c.font=F.n;c.fillStyle=barva('--text');rn.forEach(r=>{c.fillText(r,P,y);y+=38});
+ if(rp.length){y+=8;c.font=F.p;c.fillStyle=barva('--text2');rp.forEach(r=>{c.fillText(r,P,y);y+=23})}
+ if(leg.length){y+=14;c.font=F.l;rl.forEach(rad=>{rad.forEach(o=>{c.fillStyle=o.b;c.beginPath();c.roundRect(P+o.x,y+2,13,13,3);c.fill();
+  c.fillStyle=barva('--text2');c.fillText(o.t,P+o.x+21,y)});y+=24})}
+ y+=18;c.drawImage(img,P,y,sir,vg);y+=vg+26;
+ c.strokeStyle=barva('--linka');c.beginPath();c.moveTo(P,y-10);c.lineTo(W-P,y-10);c.stroke();
+ c.font=F.z;c.fillStyle=barva('--text2');c.fillText([ZDROJ,location.host+location.pathname].filter(Boolean).join(' · '),P,y);
+ return new Promise(r=>cv.toBlob(r,'image/png'));
+}
+const uloz=(blob,nazev)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nazev;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+const hlaseni=(b,t)=>{const p=b.textContent;b.textContent=t;b.disabled=true;setTimeout(()=>{b.textContent=p;b.disabled=false},1800)};
+const pouzite=new Set();
+document.querySelectorAll('.karta').forEach(k=>{
+ if(!k.querySelector('svg'))return;
+ if(!k.id){const h=k.querySelector(':scope>h3');let id=h?slug(h.textContent):(k.closest('.kap')?.id||'graf')+'-karta';while(pouzite.has(id)||document.getElementById(id))id+='-2';k.id=id}
+ pouzite.add(k.id);
+ const lista=document.createElement('div');lista.className='sdil';
+ lista.innerHTML='<button type=button data-a=png title="Stáhnout obrázek PNG s nadpisem a legendou">↓ PNG</button>'
+  +'<button type=button data-a=svg title="Stáhnout vektorový obrázek SVG">↓ SVG</button><button type=button data-a=odkaz title="Sdílet graf">Sdílet</button>';
+ const ovl=k.querySelector('.ovl'),det=k.querySelector(':scope>details');
+ if(ovl)ovl.append(lista);else{const d=document.createElement('div');d.className='dole';if(det){det.before(d);d.append(det)}else k.append(d);d.append(lista)}
+ lista.addEventListener('pointerover',nactiPisma,{once:true});lista.addEventListener('focusin',nactiPisma,{once:true});
+ lista.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+  const {nadpis}=popisKarty(k),soubor=PREFIX+'-'+slug(nadpis),url=location.origin+location.pathname+'#'+k.id;
+  try{
+   if(b.dataset.a==='svg')uloz(new Blob([await svgKod(obsah(k).s)],{type:'image/svg+xml'}),soubor+'.svg');
+   else if(b.dataset.a==='png')uloz(await png(k),soubor+'.png');
+   else{const f=new File([await png(k)],soubor+'.png',{type:'image/png'});
+    if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:nadpis,text:nadpis+' '+url});
+    else if(navigator.share)await navigator.share({title:nadpis,url});
+    else{await navigator.clipboard.writeText(url);hlaseni(b,'Odkaz zkopírován')}}
+  }catch(err){if(err.name==='AbortError')return;
+   if(b.dataset.a==='odkaz'){try{await navigator.clipboard.writeText(url);hlaseni(b,'Odkaz zkopírován')}catch{hlaseni(b,'Nepodařilo se')}}
+   else hlaseni(b,'Nepodařilo se')}
+ });
+});
+if(location.hash&&pouzite.has(location.hash.slice(1)))document.getElementById(location.hash.slice(1)).scrollIntoView();
+})();
 </script></body></html>
